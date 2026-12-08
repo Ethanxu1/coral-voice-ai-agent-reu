@@ -119,6 +119,6 @@ Set these in `.env` (see `.env.example`).
 | `CORAL_MUJOCO_WINDOW` | `false` | Open the native MuJoCo window (native runs only, not in Docker) |
 | `SIM_TEST_HOLD_SECONDS` | `2.0` | Seconds each motion is held in `uv run sim-test` |
 
-The frontend reads `VITE_SERVER_BASE`, `VITE_ACTION_WS`, `VITE_SIM_WS`,
+The frontend reads `VITE_SERVER_BASE`, `VITE_ACTION_WS`, `VITE_SIM_WS`, `VITE_LISTEN_WS`,
 `VITE_VISION_BASE` and `VITE_ROBOT_HOST` at build time (`frontend/src/config.ts`);
 the defaults match `./run.sh`.

@@ -1,15 +1,9 @@
-// Getting the child's pose onto the robot, the two ways the Pose Designer
-// offers: a camera snapshot, or following the child live and freezing.
+// Getting the child's pose onto the robot for the Pose Studio: a camera
+// snapshot, then the arms put on a clean stand.
 
-import { sendAudioForTranscript } from '../api/actionSession'
-import { isSaveCommand } from '../api/poseDesign'
 import { getJointPulses, move, setPose } from '../api/robot'
 import { mapFeatures } from '../api/vision'
-import { captureUtterance } from '../audio/capture'
 import { STAND_PULSES as STAND } from '../dance/poses'
-
-/** Cut an utterance off after this long, so a noise that started it can't hold the pose snapshot back for long. */
-const SAVE_UTTERANCE_MAX_MS = 4000
 
 /** The joints a designed pose sets: the arms (the legs stay in the stand, see pose_design.py). */
 const ARM_JOINTS = Object.keys(STAND).filter((j) => /_(sho|el)_/.test(j))
@@ -42,36 +36,3 @@ export async function copyPoseFromCamera(): Promise<string | null> {
   return null
 }
 
-/**
- * While CORAL follows the child, listen until they say to keep the pose ("save
- * this pose", "freeze!") and resolve with the robot's pose from the moment they
- * started saying it, so the pose they held is the one kept, not wherever their
- * arms drifted while talking. The mic keeps listening while each utterance is
- * transcribed, so a quick "save it" after other chatter isn't missed. Rejects
- * when the mic fails, or with an AbortError when `signal` aborts (abort it once
- * this resolves, too, to release the mic).
- */
-export function waitForSaveCommand(signal: AbortSignal): Promise<Record<string, number>> {
-  return new Promise((resolve, reject) => {
-    const check = async (blob: Blob, heardAt: Promise<Record<string, number> | null>) => {
-      try {
-        const text = (await sendAudioForTranscript(blob)).trim()
-        if (text && !signal.aborted && (await isSaveCommand(text))) resolve((await heardAt) ?? (await getJointPulses()))
-      } catch (e) {
-        console.warn('checking for "save this pose" failed', e)
-      }
-    }
-    const listen = async () => {
-      while (!signal.aborted) {
-        const heardAt: { pulses: Promise<Record<string, number> | null> | null } = { pulses: null }
-        const blob = await captureUtterance({
-          signal,
-          maxMs: SAVE_UTTERANCE_MAX_MS,
-          onSpeechStart: () => (heardAt.pulses = getJointPulses().catch(() => null)),
-        })
-        void check(blob, heardAt.pulses ?? Promise.resolve(null))
-      }
-    }
-    listen().catch(reject)
-  })
-}

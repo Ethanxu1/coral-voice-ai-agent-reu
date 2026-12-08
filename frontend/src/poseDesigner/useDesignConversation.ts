@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { sendAudioForTranscript } from '../api/actionSession'
 import { designTurn, previewPose, type ChatTurn, type DesignChange } from '../api/poseDesign'
 import { getJointPulses, setPose } from '../api/robot'
-import { captureUtterance } from '../audio/capture'
+import { listenLive, type LiveEvent } from '../audio/liveListener'
 import { playChime } from '../audio/speech'
 import { sleep } from '../utils/sleep'
 import { armsOf } from './capture'
@@ -42,9 +41,10 @@ const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortEr
  * The Pose Designer's conversation, while `active`: listen, ask the server
  * what the child wants, show a proposal as a ghost (`ghost`), and move the
  * robot only once the child accepts. CORAL answers in text only (`coral`,
- * starting with `intro`), so the mic listens the whole time. It starts asleep:
- * speech counts only with "hey CORAL" (alone, which wakes it with a chime, or
- * followed by the request). Awake (AWAKE_MS after the wake word, FOLLOW_UP_MS
+ * starting with `intro`), so the mic listens the whole time, transcribed live
+ * (audio/liveListener.ts). It starts asleep: speech counts only with "hey
+ * CORAL", which wakes it with a chime as soon as it's heard, while the child is
+ * still talking (alone, or followed by the request). Awake (AWAKE_MS after the wake word, FOLLOW_UP_MS
  * after a proposal) the next utterance needs no wake word. The window is a
  * deadline: noise that transcribes to nothing doesn't extend it, and any other
  * answer puts CORAL back to sleep. Typed text always counts. `poseRef` holds the pose
@@ -68,9 +68,18 @@ export function useDesignConversation(
 
   const proposalRef = useRef<Proposal | null>(null)
   const historyRef = useRef<ChatTurn[]>([])
-  const typedRef = useRef<string | null>(null)
   const listenAbortRef = useRef<AbortController | null>(null)
   const tokenRef = useRef(0)
+  /** When the listening window ends (0: asleep). */
+  const awakeUntilRef = useRef(0)
+  const dozeRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** The utterance being said: was CORAL awake when it began, and has its wake word woken CORAL. */
+  const utteranceRef = useRef<{ awake: boolean; woken: boolean } | null>(null)
+  /** Busy with something said or typed: speech meanwhile isn't for CORAL (typed text waits its turn). */
+  const busyRef = useRef(false)
+  const turnsRef = useRef<Promise<void>>(Promise.resolve())
+  /** The mic is open and streaming. */
+  const openRef = useRef(false)
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
 
@@ -98,9 +107,10 @@ export function useDesignConversation(
 
   /**
    * One thing the child said or typed, start to finish (`needsWakeWord`: said
-   * while asleep). Returns how long to stay awake for a reply (0: back to sleep).
+   * while asleep; `woken`: its wake word already woke CORAL, chime played).
+   * Returns how long to stay awake for a reply (0: back to sleep).
    */
-  const handle = async (text: string, needsWakeWord: boolean): Promise<number> => {
+  const handle = async (text: string, needsWakeWord: boolean, woken: boolean): Promise<number> => {
     // Asleep, most of what's heard is background: don't flash "Thinking…" for it.
     if (!needsWakeWord) setMic('thinking')
     const pending = Object.fromEntries((proposalRef.current?.changes ?? []).map((c) => [c.control, c.degrees]))
@@ -113,7 +123,7 @@ export function useDesignConversation(
     if (turn.action === 'ignore') return 0
     setHeard(text)
     if (turn.action === 'wake') {
-      playChime()
+      if (!woken) playChime()
       return AWAKE_MS
     }
     remember('user', text)
@@ -135,72 +145,111 @@ export function useDesignConversation(
     return 0
   }
 
-  /**
-   * One utterance (null if none: aborted, or awake and nobody started talking
-   * within `awakeMs`; null `awakeMs` = asleep). The state shows 'listening' only
-   * once the mic is actually open.
-   */
-  const hear = async (awakeMs: number | null): Promise<string | null> => {
-    const abort = new AbortController()
-    listenAbortRef.current = abort
-    let doze: ReturnType<typeof setTimeout> | undefined
-    let open = false
-    const onLevel = (rms: number) => {
-      setLevel(rms)
-      if (open) return
-      open = true
-      if (awakeMs === null) return setMic('asleep')
-      setMic('listening')
-      setListenWindow({ id: Date.now(), ms: awakeMs })
-      doze = setTimeout(() => abort.abort(), awakeMs)
-    }
-    const onSpeechStart = () => {
-      clearTimeout(doze)
-      setSpeaking(true)
-    }
-    try {
-      let blob: Blob
-      try {
-        blob = await captureUtterance({ signal: abort.signal, onLevel, onSpeechStart })
-      } finally {
-        clearTimeout(doze)
-        setLevel(0)
-        setSpeaking(false)
-      }
-      if (awakeMs !== null) setMic('thinking')
-      return await sendAudioForTranscript(blob)
-    } catch (e) {
-      if (!isAbort(e)) {
-        console.warn('listening failed', e)
-        setMic('off')
-        await sleep(MIC_RETRY_MS)
-      }
-      return null
-    }
+  const fallAsleep = () => {
+    clearTimeout(dozeRef.current)
+    awakeUntilRef.current = 0
+    setListenWindow(null)
+    if (openRef.current) setMic('asleep')
   }
 
-  /** Listen until CORAL hears something (or text is typed), forever while this run lasts. */
+  /**
+   * Listen without the wake word until `until` (a deadline: what's left of it
+   * is shown, and it never moves later by itself). Talking pauses the timeout.
+   * 'listening' only while the mic is open.
+   */
+  const stayAwakeUntil = (until: number) => {
+    clearTimeout(dozeRef.current)
+    awakeUntilRef.current = until
+    const ms = until - Date.now()
+    if (ms <= 0) return fallAsleep()
+    if (!openRef.current) return
+    setMic('listening')
+    setListenWindow({ id: Date.now(), ms })
+    if (!utteranceRef.current) dozeRef.current = setTimeout(fallAsleep, ms)
+  }
+
+  /** Handle something said or typed, after whatever is being handled now. */
+  const takeTurn = (text: string, needsWakeWord: boolean, woken = false) => {
+    const token = tokenRef.current
+    turnsRef.current = turnsRef.current.then(async () => {
+      if (tokenRef.current !== token) return
+      busyRef.current = true
+      clearTimeout(dozeRef.current)
+      try {
+        const stayAwakeMs = await handle(text, needsWakeWord, woken)
+        if (tokenRef.current !== token) return
+        if (stayAwakeMs > 0) stayAwakeUntil(Date.now() + stayAwakeMs)
+        else fallAsleep()
+      } catch (e) {
+        console.warn('pose design turn failed', e)
+        fallAsleep()
+      } finally {
+        busyRef.current = false
+      }
+    })
+  }
+
+  /** What the live transcription heard. */
+  const onLive = (e: LiveEvent) => {
+    if (busyRef.current) return
+    const awake = awakeUntilRef.current > Date.now()
+    if (e.type === 'speech_start') {
+      clearTimeout(dozeRef.current)
+      utteranceRef.current = { awake, woken: false }
+      setSpeaking(true)
+      return
+    }
+    const said = utteranceRef.current ?? { awake, woken: false }
+    if (e.type === 'partial') {
+      utteranceRef.current = said
+      // "hey CORAL" while it's still being said: wake now, don't wait for the end.
+      if (!said.awake && !said.woken && e.wake) {
+        said.woken = true
+        playChime()
+        stayAwakeUntil(Date.now() + AWAKE_MS)
+      }
+      return
+    }
+    utteranceRef.current = null
+    setSpeaking(false)
+    const text = e.text.trim()
+    // Noise heard as nothing: the window (if any) runs on, it isn't extended.
+    if (!text) return stayAwakeUntil(awakeUntilRef.current)
+    // Asleep and no wake word: background talk, not for CORAL (and not shown).
+    if (!said.awake && !said.woken && !e.wake) return
+    takeTurn(text, !said.awake, said.woken)
+  }
+
+  /** Keep the mic streaming while this run lasts; if it fails, say so and try again. */
   const listen = async (token: number) => {
     const alive = () => tokenRef.current === token
     setCoral(intro)
-    /** When the current listening window ends (0: asleep). */
-    let awakeUntil = 0
     while (alive()) {
-      const typed = typedRef.current
-      typedRef.current = null
-      const awakeMs = awakeUntil - Date.now()
-      const awake = awakeMs > 0
-      const text = typed ?? (await hear(awake ? awakeMs : null))
-      if (!alive()) return
-      if (text === null) {
-        // Typing aborts the mic and is picked up next time round; otherwise it timed out or failed.
-        if (typedRef.current === null) awakeUntil = 0
-        continue
+      const abort = new AbortController()
+      listenAbortRef.current = abort
+      try {
+        await listenLive({
+          signal: abort.signal,
+          onOpen: () => {
+            openRef.current = true
+            if (awakeUntilRef.current > Date.now()) stayAwakeUntil(awakeUntilRef.current)
+            else fallAsleep()
+          },
+          onLevel: setLevel,
+          onEvent: (e) => alive() && onLive(e),
+        })
+      } catch (e) {
+        if (!isAbort(e)) {
+          console.warn('listening failed', e)
+          setMic('off')
+        }
+      } finally {
+        openRef.current = false
+        utteranceRef.current = null
+        setLevel(0)
+        setSpeaking(false)
       }
-      // Noise heard as nothing: the window (if any) runs on, it isn't extended.
-      if (!text.trim()) continue
-      const stayAwakeMs = await handle(text.trim(), typed === null && !awake)
-      awakeUntil = stayAwakeMs > 0 ? Date.now() + stayAwakeMs : 0
+      if (alive()) await sleep(MIC_RETRY_MS)
     }
   }
 
@@ -210,15 +259,13 @@ export function useDesignConversation(
     listen(token)
     return () => {
       tokenRef.current++
+      clearTimeout(dozeRef.current)
       listenAbortRef.current?.abort()
     }
   }, [active])
 
-  /** Text typed instead of spoken (no wake word needed): it takes the next turn, stopping the mic. */
-  const sendTyped = useCallback((text: string) => {
-    typedRef.current = text
-    listenAbortRef.current?.abort()
-  }, [])
+  /** Text typed instead of spoken (no wake word needed): handled right away, or after the current turn. */
+  const sendTyped = useCallback((text: string) => takeTurn(text, false), [])
 
   return { coral, heard, mic, level, listenWindow, speaking, proposal, ghost, sendTyped }
 }

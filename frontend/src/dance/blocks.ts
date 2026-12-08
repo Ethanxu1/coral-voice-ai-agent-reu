@@ -15,7 +15,7 @@ export const START_BLOCK = 'dance_start'
 const REPEAT_BLOCK = 'dance_repeat'
 /** A move: a pose made in the Pose Designer; its POSE dropdown holds the CustomPose id. */
 const CUSTOM_BLOCK = 'dance_custom'
-/** The shelf's "+ Add move" button (see DanceWorkspace's onAddMove). */
+/** The shelf's "+ New move" button (see DanceWorkspace's onAddMove). */
 export const ADD_MOVE_CALLBACK = 'ADD_MOVE'
 
 /**
@@ -107,7 +107,7 @@ export function danceTheme(): Blockly.Theme {
   })
 }
 
-/** The always-open block shelf: the loop, the Add move button, then every move the child made, at normal speed. */
+/** The always-open block shelf: the loop, the New move button, then every move the child made, at normal speed. */
 export function toolbox(): Blockly.utils.toolbox.ToolboxInfo {
   const moves = loadCustomPoses()
   return {
@@ -116,7 +116,7 @@ export function toolbox(): Blockly.utils.toolbox.ToolboxInfo {
       { kind: 'label', text: 'Loops' },
       { kind: 'block', type: REPEAT_BLOCK },
       { kind: 'label', text: 'Moves' },
-      { kind: 'button', text: '＋ Add move', callbackkey: ADD_MOVE_CALLBACK },
+      { kind: 'button', text: '＋ New move', callbackkey: ADD_MOVE_CALLBACK },
       ...(moves.length === 0 ? [{ kind: 'label', text: 'No moves yet!' }] : []),
       ...moves.map((p) => ({ kind: 'block', type: CUSTOM_BLOCK, fields: { POSE: p.id, SPEED: 'normal' } })),
     ],
