@@ -21,15 +21,16 @@ const EDGE = 8
 /** Camera field of view (degrees): room for arms raised over the head. */
 const PREVIEW_FOV = 46
 
-/** Pose id -> where every robot link would be in it. Poses don't change, so each is fetched once. */
+/** Pulses (as JSON) -> where every robot link would be in that pose. Keyed by the pulses, not the id, since a move can be changed. */
 const previews = new Map<string, Promise<Float32Array>>()
 
-function preview(id: string, pulses: Record<string, number>): Promise<Float32Array> {
-  let p = previews.get(id)
+function preview(pulses: Record<string, number>): Promise<Float32Array> {
+  const key = JSON.stringify(pulses)
+  let p = previews.get(key)
   if (!p) {
     p = previewPose(pulses)
-    p.catch(() => previews.delete(id))
-    previews.set(id, p)
+    p.catch(() => previews.delete(key))
+    previews.set(key, p)
   }
   return p
 }
@@ -47,7 +48,7 @@ export default function PosePreview({ hover }: { hover: PoseHover | null }) {
     if (!hover || !move) return
     setUsed(true)
     let current = true
-    preview(hover.pose, move.robotPulses)
+    preview(move.robotPulses)
       .then((links) => current && setShown({ pose: hover.pose, links }))
       .catch((e) => console.warn('pose preview failed', e))
     return () => {

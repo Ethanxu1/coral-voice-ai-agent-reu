@@ -7,6 +7,8 @@ import * as En from 'blockly/msg/en'
 import { ADD_MOVE_CALLBACK, START_BLOCK, blockPose, danceTheme, defineDanceBlocks, readProgram, toolbox, type Step } from './blocks'
 import type { PoseHover } from './PosePreview'
 import { loadPoseIcons } from './skeleton'
+import { applyStepDragging } from './dragging'
+import { loadCustomPoses } from '../poseDesigner/customPoses'
 
 Blockly.setLocale(En as unknown as Record<string, string>)
 
@@ -17,8 +19,12 @@ export interface DanceWorkspaceHandle {
   serializeWorkspace: () => object | null
   /** Replace the workspace with a serialized state (import). */
   loadWorkspace: (state: object) => void
-  /** Reload the toolbox after poses change (import/delete). */
-  refreshToolbox: () => void
+  /**
+   * After moves change (new, changed, deleted, imported): update the shelf,
+   * remove blocks of deleted moves, and redraw the rest with each move's
+   * current picture and name.
+   */
+  refreshMoves: () => void
 }
 
 interface Props {
@@ -28,7 +34,7 @@ interface Props {
   onChange: (steps: Step[]) => void
   /** Called when the pointer goes onto a move block's stick figure (null when it leaves). */
   onPoseHover: (hover: PoseHover | null) => void
-  /** Called when the shelf's "+ Add move" button is pressed. */
+  /** Called when the shelf's "+ New move" button is pressed. */
   onAddMove: () => void
 }
 
@@ -49,6 +55,41 @@ function hoveredPose(workspace: Blockly.WorkspaceSvg, target: EventTarget | null
   // The block's own outline (its group also holds the blocks stacked under it).
   const right = (group.querySelector(':scope > .blocklyPath') ?? icon).getBoundingClientRect().right
   return { pose, rect: new DOMRect(at.x, at.y, right - at.x, at.height) }
+}
+
+type Region = Blockly.MetricsManager.ContainerRegion
+
+/** Room left under the last block to drop more, as a share of the view's height. */
+const ROOM_BELOW = 0.5
+
+/**
+ * Scrolls up and down, not sideways: the scroll area starts at the workspace's
+ * top-left (the start block stays put at the top) and is only wider than the
+ * view if blocks stick out past its right edge. Blockly's default lets the
+ * blocks be pushed far off in every direction.
+ */
+class VerticalMetricsManager extends Blockly.MetricsManager {
+  override getScrollMetrics(inWorkspaceUnits?: boolean, view?: Region, content?: Region): Region {
+    const v = view ?? this.getViewMetrics(inWorkspaceUnits)
+    const c = content ?? this.getContentMetrics(inWorkspaceUnits)
+    const left = Math.min(0, c.left)
+    const top = Math.min(0, c.top)
+    const right = Math.max(left + v.width, c.left + c.width)
+    const bottom = Math.max(top + v.height, c.top + c.height + v.height * ROOM_BELOW)
+    return { left, top, width: right - left, height: bottom - top }
+  }
+}
+
+/** Gap (px) between the scrollbars and the card's edges, clear of its rounded corners. */
+const SCROLLBAR_MARGIN = 14
+
+/** Show a scrollbar only when there's somewhere to scroll that way (CSS classes on the host). */
+function showNeededScrollbars(workspace: Blockly.WorkspaceSvg, host: HTMLElement): void {
+  const metrics = workspace.getMetricsManager()
+  const scroll = metrics.getScrollMetrics()
+  const view = metrics.getViewMetrics()
+  host.classList.toggle('side-scroll', scroll.width > view.width + 1)
+  host.classList.toggle('up-down-scroll', scroll.height > view.height + 1)
 }
 
 const DanceWorkspace = forwardRef<DanceWorkspaceHandle, Props>(function DanceWorkspace({ locked, onChange, onPoseHover, onAddMove }, ref) {
@@ -84,11 +125,18 @@ const DanceWorkspace = forwardRef<DanceWorkspaceHandle, Props>(function DanceWor
       sounds: false,
       zoom: { controls: true, startScale: 0.9 },
       move: { scrollbars: true, drag: true, wheel: true },
+      plugins: { metricsManager: VerticalMetricsManager },
     })
     workspaceRef.current = workspace
+    // Blockly's scrollbars hug the edges; these sit inside the rounded corners.
+    workspace.scrollbar?.dispose()
+    workspace.scrollbar = new Blockly.ScrollbarPair(workspace, true, true, undefined, SCROLLBAR_MARGIN)
+    workspace.scrollbar.resize()
+    applyStepDragging(workspace)
     workspace.registerButtonCallback(ADD_MOVE_CALLBACK, () => onAddMoveRef.current())
     Blockly.serialization.blocks.append({ type: START_BLOCK, x: 30, y: 30, deletable: false }, workspace)
     workspace.addChangeListener(Blockly.Events.disableOrphans)
+    workspace.addChangeListener(() => showNeededScrollbars(workspace, host))
     workspace.addChangeListener((e) => {
       if (!e.isUiEvent) onChangeRef.current(readProgram(workspace))
     })
@@ -128,8 +176,18 @@ const DanceWorkspace = forwardRef<DanceWorkspaceHandle, Props>(function DanceWor
       ws.clear()
       Blockly.serialization.workspaces.load(state as any, ws)
     },
-    refreshToolbox: () => {
-      workspaceRef.current?.updateToolbox(toolbox())
+    refreshMoves: () => {
+      const ws = workspaceRef.current
+      if (!ws) return
+      ws.updateToolbox(toolbox())
+      const ids = new Set(loadCustomPoses().map((p) => p.id))
+      for (const block of ws.getAllBlocks(false)) {
+        const pose = blockPose(block)
+        if (pose && !ids.has(pose) && !block.isDisposed()) block.dispose(true)
+      }
+      // A block reads its icon and name when it's made, so make them again.
+      Blockly.serialization.workspaces.load(Blockly.serialization.workspaces.save(ws), ws)
+      ws.clearUndo()
     },
   }), [])
 
