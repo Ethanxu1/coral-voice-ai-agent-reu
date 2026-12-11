@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ConnectionHealthDot, useConnectionStatus } from '../components/ConnectionStatus'
+import { EndSessionDialog } from '../study/StudyControls'
+import { useStudy } from '../study/studyLog'
 import { RPS_PATH } from './RpsTopbar'
 import './CornerMenu.css'
 
@@ -38,13 +40,19 @@ function HoldButton({ label, onDone }: { label: string; onDone: () => void }) {
 
 /**
  * The grown-ups' controls, folded into one small icon in the corner: connection,
- * how to play, and press-and-hold buttons to leave the game. `menuPath` is the
- * game's own menu screen (null for a game without one).
+ * how to play, and press-and-hold buttons to leave the game (during a recorded
+ * study session, Exit asks for the facilitator password and ends the
+ * recording). `menuPath` is the game's own menu screen (null for a game
+ * without one).
  */
 export default function CornerMenu({ onHelp, menuPath = RPS_PATH }: { onHelp: () => void; menuPath?: string | null }) {
   const navigate = useNavigate()
   const services = useConnectionStatus()
   const [open, setOpen] = useState(false)
+  // A recorded study session can only be left with the facilitator password.
+  const recording = useStudy().kind === 'recording'
+  const [ending, setEnding] = useState(false)
+  const exit = () => (recording ? setEnding(true) : navigate('/'))
   return (
     <div className="corner-menu">
       <button className="cm-toggle" aria-label="Grown-up menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -69,9 +77,10 @@ export default function CornerMenu({ onHelp, menuPath = RPS_PATH }: { onHelp: ()
             How to play
           </button>
           {menuPath && <HoldButton label="Game menu" onDone={() => navigate(menuPath)} />}
-          <HoldButton label="Exit" onDone={() => navigate('/')} />
+          <HoldButton label="Exit" onDone={exit} />
         </div>
       )}
+      {ending && <EndSessionDialog onEnded={() => navigate('/')} onCancel={() => setEnding(false)} />}
     </div>
   )
 }

@@ -18,6 +18,8 @@ ASSETS_DIR = REPO_ROOT / "assets"
 AINEX_MODEL_PATH = ASSETS_DIR / "ainex" / "ainex.xml"
 LOGS_DIR = REPO_ROOT / "logs"
 RECORDINGS_DIR = REPO_ROOT / "recordings"
+# Recorded study sessions (Dance Game research logs, see services/study_log.py).
+STUDY_LOGS_DIR = LOGS_DIR / "study"
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +110,13 @@ ENABLE_LEG_TRACKING = os.getenv("CORAL_ENABLE_LEG_TRACKING", "false").lower() in
     "1",
     "yes",
 )
+
+# ---------------------------------------------------------------------------
+# Study logging
+# ---------------------------------------------------------------------------
+# Password a facilitator types to end a recorded study session (and leave the
+# Dance Game). Children can't end a recording without it.
+STUDY_END_PASSWORD = os.getenv("CORAL_STUDY_PASSWORD", "8888")
 
 # ---------------------------------------------------------------------------
 # Server binding

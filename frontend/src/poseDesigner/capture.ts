@@ -2,7 +2,7 @@
 // snapshot, then the arms put on a clean stand.
 
 import { getJointPulses, move, setPose } from '../api/robot'
-import { mapFeatures } from '../api/vision'
+import { mapFeatures, type Landmark } from '../api/vision'
 import { STAND_PULSES as STAND } from '../dance/poses'
 
 /** The joints a designed pose sets: the arms (the legs stay in the stand, see pose_design.py). */
@@ -23,16 +23,22 @@ export async function poseFromRobot(pulses?: Record<string, number>): Promise<Re
   return pose
 }
 
+/** A camera snapshot: what CORAL saw, and what to tell the child if it didn't work (null: it did). */
+export interface Snapshot {
+  problem: string | null
+  imageB64: string | null
+  landmarks: Landmark[]
+}
+
 /**
  * Snap the camera and put the robot in the child's pose (behind the server's
  * collision and fall checks). Only the arms are used, so the hips needn't be in
- * frame. Returns what to tell the child if it didn't work.
+ * frame.
  */
-export async function copyPoseFromCamera(): Promise<string | null> {
+export async function copyPoseFromCamera(): Promise<Snapshot> {
   const seen = await mapFeatures({ hipless: true })
-  if (!seen.poseDetected) return seen.detail ?? "I couldn't see you. Step back so I can see your arms and hips."
+  const snapshot = { imageB64: seen.imageB64, landmarks: seen.landmarks }
+  if (!seen.poseDetected) return { ...snapshot, problem: seen.detail ?? "I couldn't see you. Step back so I can see your arms and hips." }
   const { safety } = await move(seen.commands)
-  if (safety.fallBlocked) return 'That pose would tip me over! Try a different one.'
-  return null
+  return { ...snapshot, problem: safety.fallBlocked ? 'That pose would tip me over! Try a different one.' : null }
 }
-

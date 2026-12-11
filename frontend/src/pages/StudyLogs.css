@@ -1,0 +1,129 @@
+/* Study log viewer (/study-logs): a researcher's tool, so plain and dense, in the palette. */
+
+.study-logs {
+  min-height: 100vh; background: var(--pal-sand-light); color: var(--pal-navy);
+  font-family: system-ui, sans-serif; font-size: 15px;
+}
+.sl-page { max-width: 1100px; margin: 0 auto; padding: 20px 24px 80px; }
+.sl-page h1 { font-family: 'Fredoka', sans-serif; font-size: 34px; margin: 14px 0 4px; }
+
+.sl-bar { display: flex; align-items: center; gap: 12px; }
+.sl-bar > :first-child { margin-right: auto; }
+.sl-back { background: none; border: none; font: inherit; font-weight: 700; color: var(--pal-navy-light); cursor: pointer; text-decoration: none; padding: 0; }
+.sl-btn {
+  background: var(--pal-white); border: 2px solid var(--pal-navy-pale); border-radius: 10px; padding: 7px 12px;
+  font: inherit; font-weight: 700; color: var(--pal-navy); cursor: pointer; text-decoration: none;
+}
+.sl-btn.small { padding: 6px 10px; }
+.sl-saved { font-size: 13px; color: var(--pal-navy-soft); }
+.sl-saved.failed { color: var(--pal-coral-deep); font-weight: 700; }
+
+.sl-meta { color: var(--pal-navy-soft); margin: 4px 0; }
+.sl-empty { color: var(--pal-navy-soft); font-style: italic; }
+.sl-warn { color: var(--pal-coral-deep); font-weight: 700; margin: 4px 0; }
+.sl-change { margin: 4px 0; font-weight: 700; color: var(--pal-teal); }
+
+/* Session list */
+.sl-sessions { list-style: none; padding: 0; margin: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.sl-sessions li { display: flex; gap: 8px; align-items: stretch; }
+.sl-session {
+  flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left;
+  background: var(--pal-white); border: none; border-radius: 12px; padding: 12px 16px; cursor: pointer; font: inherit; color: inherit;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--pal-navy) 8%, transparent);
+}
+.sl-session:hover { outline: 2px solid var(--pal-teal); }
+.sl-session b { font-size: 17px; }
+.sl-session span { color: var(--pal-navy-soft); font-size: 13px; }
+
+/* Session header */
+.sl-session-head { margin: 14px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.sl-title {
+  font-family: 'Fredoka', sans-serif; font-size: 30px; font-weight: 700; color: var(--pal-navy);
+  border: none; border-bottom: 2px dashed transparent; background: none; padding: 2px 0;
+}
+.sl-title:hover, .sl-title:focus { border-bottom-color: var(--pal-navy-pale); outline: none; }
+.sl-notes, .sl-note-editor textarea, .sl-note-editor input {
+  font: inherit; border: 2px solid var(--pal-navy-pale); border-radius: 10px; padding: 8px 10px; color: var(--pal-navy); background: var(--pal-white);
+  resize: vertical;
+}
+
+.sl-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 10px 0; }
+.sl-stats div { background: var(--pal-white); border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--pal-navy-soft); display: flex; flex-direction: column; }
+.sl-stats b { font-size: 24px; color: var(--pal-navy); }
+
+.sl-filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; position: sticky; top: 0; z-index: 5; background: var(--pal-sand-light); padding: 8px 0; }
+.sl-chip { border: 2px solid var(--pal-navy-pale); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 700; color: var(--pal-navy-soft); cursor: pointer; }
+.sl-chip.on { background: var(--pal-navy); border-color: var(--pal-navy); color: var(--pal-white); }
+.sl-check { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px; margin-left: 6px; }
+.sl-filter-label { margin-left: 10px; font-size: 13px; font-weight: 700; }
+
+.sl-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sl-tag {
+  --c: var(--pal-teal);
+  border: 2px solid var(--c); color: var(--c); background: var(--pal-white); border-radius: 999px;
+  padding: 1px 8px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.sl-tag.on { background: var(--c); color: var(--pal-white); }
+span.sl-tag { cursor: default; }
+
+/* Timeline */
+.sl-timeline { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.sl-event {
+  --c: transparent;
+  display: grid; grid-template-columns: 70px 1fr; gap: 12px;
+  background: var(--pal-white); border-radius: 12px; padding: 10px 14px; border-left: 6px solid var(--c);
+}
+.sl-event.minor { background: none; padding: 2px 14px; font-size: 13px; color: var(--pal-navy-soft); }
+.sl-when { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.sl-when small { font-size: 11px; color: var(--pal-navy-soft); }
+.sl-event.minor .sl-when small { display: none; }
+.sl-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.sl-event.minor .sl-body { gap: 2px; }
+.sl-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sl-icon { width: 22px; text-align: center; }
+.sl-text { font-weight: 700; }
+.sl-event.minor .sl-text { font-weight: 500; }
+.sl-annotate { margin-left: auto; border: none; background: none; cursor: pointer; font: inherit; font-size: 13px; opacity: .45; }
+.sl-event:hover .sl-annotate, .sl-annotate:focus { opacity: 1; }
+.sl-note { margin: 0; padding: 6px 10px; background: var(--pal-sand-light); border-radius: 8px; white-space: pre-wrap; font-style: italic; }
+.sl-note-editor { display: flex; flex-direction: column; gap: 6px; }
+.sl-note-editor input { padding: 2px 8px; font-size: 12px; width: 120px; }
+
+/* Pictures */
+.sl-poses { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sl-arrow { font-size: 22px; color: var(--pal-navy-pale); }
+.sl-figure {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; border: none; padding: 4px; border-radius: 10px;
+  background: var(--pal-sand-light); cursor: zoom-in; font: inherit; color: inherit;
+}
+.sl-figure:hover { outline: 2px solid var(--pal-teal); }
+.sl-figure.proposed { background: var(--pal-teal-pale); }
+.sl-figure.after { background: color-mix(in srgb, var(--pal-gold) 30%, var(--pal-white)); }
+.sl-figure-img { display: grid; place-items: center; width: 100%; }
+.sl-figure-img img { width: 100%; height: 100%; object-fit: contain; }
+.sl-figure-label { font-size: 11px; font-weight: 700; text-align: center; line-height: 1.2; overflow-wrap: anywhere; }
+
+.sl-snapshot { position: relative; width: 260px; border-radius: 10px; overflow: hidden; line-height: 0; }
+.sl-snapshot img { width: 100%; }
+.sl-snapshot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sl-snapshot line { stroke: var(--pal-gold); stroke-width: 0.012; stroke-linecap: round; }
+
+.sl-changes { margin: 0; padding-left: 18px; font-size: 13px; }
+.sl-changes.struck li { text-decoration: line-through; color: var(--pal-navy-soft); }
+
+.sl-turn { display: flex; flex-direction: column; gap: 6px; }
+.sl-said { max-width: 80%; padding: 6px 12px; border-radius: 14px; display: flex; flex-direction: column; }
+.sl-said small { font-size: 11px; font-weight: 700; opacity: .7; }
+.sl-said.child { align-self: flex-start; background: var(--pal-sand-mid); }
+.sl-said.coral { align-self: flex-end; background: var(--pal-teal-pale); }
+
+.sl-program { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; }
+.sl-repeat { display: flex; flex-direction: column; gap: 4px; border: 2px dashed var(--pal-teal); border-radius: 10px; padding: 4px 6px; }
+.sl-repeat > span { font-size: 12px; font-weight: 700; color: var(--pal-teal); }
+
+/* 3D pose */
+.sl-modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: color-mix(in srgb, var(--pal-navy) 40%, transparent); }
+.sl-3d { width: min(520px, 92vw); height: min(560px, 90vh); background: var(--pal-sand-light); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.sl-3d-robot { position: relative; flex: 1; width: 100%; min-height: 0; }
+.sl-3d p { margin: 0; font-family: 'Fredoka', sans-serif; font-size: 22px; font-weight: 700; }
+.sl-3d button { font: inherit; font-weight: 700; border: none; border-radius: 10px; padding: 8px 18px; background: var(--pal-navy); color: var(--pal-white); cursor: pointer; }

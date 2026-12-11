@@ -8,6 +8,8 @@ import { armsOf, copyPoseFromCamera, poseFromRobot } from './capture'
 import { MAX_NAME_LENGTH, saveCustomPose, updateCustomPose, type CustomPose } from './customPoses'
 import { useDesignConversation, type ListenWindow, type MicState } from './useDesignConversation'
 import { sleep } from '../utils/sleep'
+import { logEvent } from '../study/studyLog'
+import type { Landmark } from '../api/vision'
 import './PoseStudio.css'
 
 type Step = 'snap' | 'fix' | 'name'
@@ -81,6 +83,10 @@ function Robot({ ghost }: { ghost?: Float32Array | null }) {
   )
 }
 
+/** Landmarks to log: position and visibility, rounded (the photo they go with is logged too). */
+const compactLandmarks = (landmarks: Landmark[]) =>
+  landmarks.map(({ x, y, visibility }) => [+x.toFixed(3), +y.toFixed(3), +visibility.toFixed(2)])
+
 /**
  * Step 1: CORAL copies the child's pose from a camera snapshot. With a pose
  * already made (retaking, or changing a saved move) the child can keep that one.
@@ -103,16 +109,18 @@ function SnapStep({ onSnapped, onKeepOld }: { onSnapped: (pose: Record<string, n
     playShutter()
     setNote('Copying you…')
     try {
-      const problem = await copyPoseFromCamera()
+      const { problem, imageB64, landmarks } = await copyPoseFromCamera()
+      const pose = problem || !alive() ? null : await poseFromRobot()
+      logEvent('studio.snapshot', { ok: !problem, problem, pulses: pose, landmarks: compactLandmarks(landmarks) }, imageB64)
       if (!alive()) return
       if (problem) {
         setNote(`${problem} Press the button to try again.`)
         return
       }
-      const pose = await poseFromRobot()
-      if (alive()) onSnapped(pose)
+      onSnapped(pose!)
     } catch (e) {
       console.warn('snapshot failed', e)
+      logEvent('studio.snapshot', { ok: false, problem: 'camera or server error' })
       if (alive()) setNote('Something went wrong. Is the camera on? Press the button to try again.')
     } finally {
       if (alive()) setCountdown(null)
@@ -178,15 +186,15 @@ function FixStep({ poseRef, onRetake, onNext }: { poseRef: React.MutableRefObjec
               ))}
             </ul>
             <div className="studio-yesno">
-              <button className="yes" onClick={() => talk.sendTyped('yes')}>👍 Yes</button>
-              <button className="no" onClick={() => talk.sendTyped('no')}>👎 No</button>
+              <button className="yes" onClick={() => talk.sendTyped('yes', 'button')}>👍 Yes</button>
+              <button className="no" onClick={() => talk.sendTyped('no', 'button')}>👎 No</button>
             </div>
           </div>
         ) : (
           <div className="studio-ideas">
             <span>Try one:</span>
             {IDEAS.map((idea) => (
-              <button key={idea.label} onClick={() => talk.sendTyped(idea.say)}>{idea.label}</button>
+              <button key={idea.label} onClick={() => talk.sendTyped(idea.say, 'idea')}>{idea.label}</button>
             ))}
           </div>
         )}
@@ -253,10 +261,18 @@ export default function PoseStudio({ editing, onClose }: { editing: CustomPose |
   const hasPose = Object.keys(poseRef.current).length > 0
 
   useEffect(() => {
+    logEvent('studio.open', { mode: editing ? 'edit' : 'new', move: editing })
     if (editing) poseFromRobot(editing.pulses).catch((e) => console.warn("couldn't show the move", e))
     else resetPose().catch(() => {})
     return () => void resetPose().catch(() => {})
   }, [])
+
+  useEffect(() => logEvent('studio.step', { step }), [step])
+
+  const close = (saved: boolean) => {
+    logEvent('studio.close', { saved, step })
+    onClose(saved)
+  }
 
   const toFix = () => {
     setFixRound((r) => r + 1)
@@ -264,10 +280,12 @@ export default function PoseStudio({ editing, onClose }: { editing: CustomPose |
   }
 
   const save = async (name: string) => {
-    if (editing) updateCustomPose(editing.id, name, poseRef.current)
-    else saveCustomPose(name, poseRef.current)
+    const pulses = poseRef.current
+    if (editing) updateCustomPose(editing.id, name, pulses)
+    const move = editing ? { id: editing.id, name: name.trim(), pulses } : saveCustomPose(name, pulses)
+    logEvent('move.save', { mode: editing ? 'edit' : 'new', move, before: editing })
     await sleep(SAVED_MS)
-    onClose(true)
+    close(true)
   }
 
   return (
@@ -276,7 +294,7 @@ export default function PoseStudio({ editing, onClose }: { editing: CustomPose |
         <header className="studio-top">
           <h2>{editing ? `✏️ Change “${editing.name}”` : '＋ New move'}</h2>
           <Stepper step={step} />
-          <button className="studio-close" onClick={() => onClose(false)} aria-label="Close">✕</button>
+          <button className="studio-close" onClick={() => close(false)} aria-label="Close">✕</button>
         </header>
 
         {step === 'snap' && (
@@ -285,10 +303,25 @@ export default function PoseStudio({ editing, onClose }: { editing: CustomPose |
               poseRef.current = pose
               toFix()
             }}
-            onKeepOld={hasPose ? () => poseFromRobot(poseRef.current).catch(() => {}).then(toFix) : null}
+            onKeepOld={
+              hasPose
+                ? () => {
+                    logEvent('studio.keep_old', { pulses: poseRef.current })
+                    poseFromRobot(poseRef.current).catch(() => {}).then(toFix)
+                  }
+                : null
+            }
           />
         )}
-        {step === 'fix' && <FixStep key={fixRound} poseRef={poseRef} onRetake={() => setStep('snap')} onNext={() => setStep('name')} />}
+        {step === 'fix' && <FixStep
+            key={fixRound}
+            poseRef={poseRef}
+            onRetake={() => {
+              logEvent('studio.retake', { pulses: poseRef.current })
+              setStep('snap')
+            }}
+            onNext={() => setStep('name')}
+          />}
         {step === 'name' && <NameStep initial={editing?.name ?? ''} onBack={toFix} onSave={save} />}
       </div>
     </div>

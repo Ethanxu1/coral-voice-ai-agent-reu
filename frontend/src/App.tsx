@@ -14,10 +14,12 @@ import GestureStudio from './pages/GestureStudio'
 import GestureRecord from './pages/GestureRecord'
 import GestureLibrary from './pages/GestureLibrary'
 import ConnectionStatus from './components/ConnectionStatus'
+import { StudyGuard } from './study/StudyControls'
 import './App.css'
 
 // Loaded on demand so Blockly stays out of the bundle every other page downloads.
 const DanceGame = lazy(() => import('./pages/DanceGame'))
+const StudyLogs = lazy(() => import('./pages/StudyLogs'))
 
 function App() {
   const mainView = (
@@ -52,32 +54,39 @@ function App() {
           <Link to="/subject-select" className="launcher-footer-link">
             Subject select
           </Link>
+          <Link to="/study-logs" className="launcher-footer-link">
+            Study logs
+          </Link>
         </nav>
       </div>
     </div>
   )
 
   return (
-    <Routes>
-      <Route path="/" element={mainView} />
-      <Route path="/welcome" element={<Welcome />} />
-      <Route path="/home" element={<RefinedDemo />} />
-      <Route path="/tutorial" element={<Tutorial />} />
-      <Route path="/pose-tester" element={<PoseTester />} />
-      <Route path="/subject-select" element={<SubjectSelect />} />
-      <Route path="/test" element={<TestFunctionality />} />
-      <Route path="/rock-paper-scissors" element={<RockPaperScissorsMenu />} />
-      <Route path="/rock-paper-scissors/learn" element={<RockPaperScissorsLearn />} />
-      <Route path="/rock-paper-scissors/play" element={<RpsPlay />} />
-      <Route path="/rock-paper-scissors/custom" element={<RpsCustom />} />
-      <Route path="/gestures" element={<GestureStudio />} />
-      <Route path="/gestures/record" element={<GestureRecord />} />
-      <Route path="/gestures/library" element={<GestureLibrary />} />
-      <Route path="/dance-game" element={<Suspense><DanceGame /></Suspense>} />
-      {/* Designing a pose now happens inside the Dance Game. */}
-      <Route path="/pose-designer" element={<Navigate to="/dance-game" replace />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <StudyGuard />
+      <Routes>
+        <Route path="/" element={mainView} />
+        <Route path="/welcome" element={<Welcome />} />
+        <Route path="/home" element={<RefinedDemo />} />
+        <Route path="/tutorial" element={<Tutorial />} />
+        <Route path="/pose-tester" element={<PoseTester />} />
+        <Route path="/subject-select" element={<SubjectSelect />} />
+        <Route path="/test" element={<TestFunctionality />} />
+        <Route path="/rock-paper-scissors" element={<RockPaperScissorsMenu />} />
+        <Route path="/rock-paper-scissors/learn" element={<RockPaperScissorsLearn />} />
+        <Route path="/rock-paper-scissors/play" element={<RpsPlay />} />
+        <Route path="/rock-paper-scissors/custom" element={<RpsCustom />} />
+        <Route path="/gestures" element={<GestureStudio />} />
+        <Route path="/gestures/record" element={<GestureRecord />} />
+        <Route path="/gestures/library" element={<GestureLibrary />} />
+        <Route path="/dance-game" element={<Suspense><DanceGame /></Suspense>} />
+        {/* Designing a pose now happens inside the Dance Game. */}
+        <Route path="/pose-designer" element={<Navigate to="/dance-game" replace />} />
+        <Route path="/study-logs" element={<Suspense><StudyLogs /></Suspense>} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </>
   )
 }
 
