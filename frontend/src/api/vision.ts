@@ -12,6 +12,14 @@ export interface MapFeaturesResult {
   detail: string | null
   commands: ServoCommand[]
   imageB64: string | null
+  /** MediaPipe body landmarks the pose was read from (x, y as a share of the image). */
+  landmarks: Landmark[]
+}
+
+export interface Landmark {
+  x: number
+  y: number
+  visibility: number
 }
 
 // Retarget the user's current pose to robot servo commands. The caller executes
@@ -30,6 +38,7 @@ export async function mapFeatures({ hipless = false } = {}): Promise<MapFeatures
     detail: data.detail ?? null,
     commands: Array.isArray(data.commands) ? data.commands : [],
     imageB64: data.image_b64 ?? null,
+    landmarks: Array.isArray(data.body_landmarks) ? data.body_landmarks : [],
   }
 }
 

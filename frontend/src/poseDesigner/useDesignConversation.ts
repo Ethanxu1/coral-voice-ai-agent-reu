@@ -5,6 +5,7 @@ import { listenLive, type LiveEvent } from '../audio/liveListener'
 import { playChime } from '../audio/speech'
 import { sleep } from '../utils/sleep'
 import { armsOf } from './capture'
+import { logEvent } from '../study/studyLog'
 
 /** How long a glide into an accepted change takes. */
 const APPLY_MS = 800
@@ -29,6 +30,9 @@ export interface ListenWindow {
   id: number
   ms: number
 }
+
+/** How a turn reached CORAL: spoken, typed, an idea button or the Yes/No buttons. */
+export type TurnSource = 'voice' | 'typed' | 'idea' | 'button'
 
 export interface Proposal {
   changes: DesignChange[]
@@ -94,15 +98,16 @@ export function useDesignConversation(
     historyRef.current = [...historyRef.current, { role, content }].slice(-HISTORY_MESSAGES)
   }
 
-  /** Move the robot into the waiting proposal; returns what to add if it didn't fully get there. */
-  const applyProposal = async (): Promise<string | null> => {
-    const p = proposalRef.current
-    if (!p) return null
+  /** Move the robot into the waiting proposal; returns how it went and what to add if it didn't fully get there. */
+  const applyProposal = async (): Promise<{ outcome: 'moved' | 'clamped' | 'blocked'; problem: string | null }> => {
+    const p = proposalRef.current!
     setProposal(null)
     const result = await setPose(p.pulses, { durationMs: APPLY_MS, waitUntilArrived: true })
-    if (result.status === 'blocked') return 'Whoa, that would tip me over, so I stayed put.'
+    if (result.status === 'blocked') return { outcome: 'blocked', problem: 'Whoa, that would tip me over, so I stayed put.' }
     poseRef.current = { ...poseRef.current, ...armsOf(await getJointPulses()) }
-    return result.safety.collisionClamped ? 'I went as far as I could without bumping into myself.' : null
+    return result.safety.collisionClamped
+      ? { outcome: 'clamped', problem: 'I went as far as I could without bumping into myself.' }
+      : { outcome: 'moved', problem: null }
   }
 
   /**
@@ -110,14 +115,20 @@ export function useDesignConversation(
    * while asleep; `woken`: its wake word already woke CORAL, chime played).
    * Returns how long to stay awake for a reply (0: back to sleep).
    */
-  const handle = async (text: string, needsWakeWord: boolean, woken: boolean): Promise<number> => {
+  const handle = async (text: string, needsWakeWord: boolean, woken: boolean, via: TurnSource): Promise<number> => {
     // Asleep, most of what's heard is background: don't flash "Thinking…" for it.
     if (!needsWakeWord) setMic('thinking')
-    const pending = Object.fromEntries((proposalRef.current?.changes ?? []).map((c) => [c.control, c.degrees]))
-    const turn = await designTurn(text, poseRef.current, pending, historyRef.current, needsWakeWord).catch(() => null)
+    const waiting = proposalRef.current
+    const poseBefore = poseRef.current
+    const pending = Object.fromEntries((waiting?.changes ?? []).map((c) => [c.control, c.degrees]))
+    const turn = await designTurn(text, poseBefore, pending, historyRef.current, needsWakeWord).catch(() => null)
+    /** For the study log: one event per turn that was for CORAL. */
+    const record = (extra: Record<string, unknown>) =>
+      logEvent('convo.turn', { via, text, waiting: waiting?.changes ?? null, pose_before: poseBefore, ...extra })
     if (!turn) {
       setHeard(text)
       setCoral("I can't reach my brain right now. Is the server running?")
+      record({ action: 'error' })
       return 0
     }
     if (turn.action === 'ignore') return 0
@@ -129,19 +140,25 @@ export function useDesignConversation(
     remember('user', text)
     remember('assistant', turn.reply)
     setCoral(turn.reply)
+    const logged = { action: turn.action, reply: turn.reply }
     if (turn.action === 'propose' && turn.proposedPulses) {
       setProposal({ changes: turn.changes, pulses: turn.proposedPulses })
+      record({ ...logged, changes: turn.changes, proposed_pulses: turn.proposedPulses })
       return FOLLOW_UP_MS
     }
     if (turn.action === 'accept' && proposalRef.current) {
-      const problem = await applyProposal()
+      const { outcome, problem } = await applyProposal()
       if (problem) setCoral(problem)
-    } else if (turn.action === 'reject' && proposalRef.current) {
+      record({ ...logged, outcome, problem, pose_after: poseRef.current })
+      return 0
+    }
+    if (turn.action === 'reject' && proposalRef.current) {
       setProposal(null)
     } else if (turn.action === 'done') {
       setProposal(null)
-      onDoneRef.current()
     }
+    record(logged)
+    if (turn.action === 'done') onDoneRef.current()
     return 0
   }
 
@@ -169,14 +186,14 @@ export function useDesignConversation(
   }
 
   /** Handle something said or typed, after whatever is being handled now. */
-  const takeTurn = (text: string, needsWakeWord: boolean, woken = false) => {
+  const takeTurn = (text: string, needsWakeWord: boolean, woken: boolean, via: TurnSource) => {
     const token = tokenRef.current
     turnsRef.current = turnsRef.current.then(async () => {
       if (tokenRef.current !== token) return
       busyRef.current = true
       clearTimeout(dozeRef.current)
       try {
-        const stayAwakeMs = await handle(text, needsWakeWord, woken)
+        const stayAwakeMs = await handle(text, needsWakeWord, woken, via)
         if (tokenRef.current !== token) return
         if (stayAwakeMs > 0) stayAwakeUntil(Date.now() + stayAwakeMs)
         else fallAsleep()
@@ -217,7 +234,7 @@ export function useDesignConversation(
     if (!text) return stayAwakeUntil(awakeUntilRef.current)
     // Asleep and no wake word: background talk, not for CORAL (and not shown).
     if (!said.awake && !said.woken && !e.wake) return
-    takeTurn(text, !said.awake, said.woken)
+    takeTurn(text, !said.awake, said.woken, 'voice')
   }
 
   /** Keep the mic streaming while this run lasts; if it fails, say so and try again. */
@@ -242,6 +259,7 @@ export function useDesignConversation(
         if (!isAbort(e)) {
           console.warn('listening failed', e)
           setMic('off')
+          logEvent('convo.mic_off', { error: String(e).slice(0, 200) })
         }
       } finally {
         openRef.current = false
@@ -264,8 +282,8 @@ export function useDesignConversation(
     }
   }, [active])
 
-  /** Text typed instead of spoken (no wake word needed): handled right away, or after the current turn. */
-  const sendTyped = useCallback((text: string) => takeTurn(text, false), [])
+  /** Text typed instead of spoken, or a button's words (no wake word needed): handled right away, or after the current turn. */
+  const sendTyped = useCallback((text: string, via: TurnSource = 'typed') => takeTurn(text, false, false, via), [])
 
   return { coral, heard, mic, level, listenWindow, speaking, proposal, ghost, sendTyped }
 }

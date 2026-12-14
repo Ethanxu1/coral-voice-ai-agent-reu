@@ -20,7 +20,13 @@ import {
   finalizeProgramImport,
   type ProgramImportData,
 } from '../dance/importExport'
+import { logEvent, movesById, useStudy } from '../study/studyLog'
+import { programEvent } from '../study/danceEvents'
+import { SessionStart, StudyBadge } from '../study/StudyControls'
 import './DanceGame.css'
+
+/** Block edits within this long are logged as one change (a drag fires many). */
+const PROGRAM_LOG_MS = 1500
 
 function MissingMovesDialog({ data, onConfirm, onCancel }: { data: ProgramImportData; onConfirm: () => void; onCancel: () => void }) {
   return (
@@ -100,6 +106,9 @@ export default function DanceGame() {
   const [toast, setToast] = useState<string | null>(null)
   const workspaceRef = useRef<DanceWorkspaceHandle>(null)
   const tokenRef = useRef(0)
+  const study = useStudy()
+  /** The program as last logged (JSON), so only real changes are logged. */
+  const loggedProgramRef = useRef(JSON.stringify(programEvent([]).program))
 
   const showToast = (msg: string) => {
     setToast(msg)
@@ -107,6 +116,7 @@ export default function DanceGame() {
   }
 
   useEffect(() => {
+    logEvent('game.open', { moves: movesById() })
     stopSubjectSelection()
     resetPose().catch(() => {})
     isLiveMode().then(setLive).catch(() => {})
@@ -115,6 +125,18 @@ export default function DanceGame() {
       resetPose().catch(() => {})
     }
   }, [])
+
+  // Every change to the blocks snapped under the start block (a drag or a typed number settles first).
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const event = programEvent(program)
+      const key = JSON.stringify(event.program)
+      if (key === loggedProgramRef.current) return
+      loggedProgramRef.current = key
+      logEvent('dance.edit', event)
+    }, PROGRAM_LOG_MS)
+    return () => clearTimeout(timer)
+  }, [program])
 
   const finish = () => {
     setIsPlaying(false)
@@ -127,6 +149,8 @@ export default function DanceGame() {
     const alive = () => tokenRef.current === token
     setIsPlaying(true)
     setFailed(false)
+    logEvent('dance.play', { mode: !live ? 'dance' : toRobot ? 'execute' : 'simulate', ...programEvent(program) })
+    let result = 'finished'
     try {
       await playSequence(
         program,
@@ -139,13 +163,18 @@ export default function DanceGame() {
       )
     } catch (e) {
       console.warn('dance sequence failed', e)
+      result = 'failed'
       if (alive()) setFailed(true)
     } finally {
-      if (alive()) finish()
+      if (alive()) {
+        logEvent('dance.end', { result })
+        finish()
+      }
     }
   }
 
   const handleStop = () => {
+    logEvent('dance.end', { result: 'stopped' })
     tokenRef.current++
     finish()
   }
@@ -164,6 +193,7 @@ export default function DanceGame() {
   }
 
   const handleDeleteMove = async (id: string) => {
+    logEvent('move.delete', { move: movesById([id])[id] ?? { id } })
     deleteCustomPose(id)
     await refreshAfterPoseChange()
   }
@@ -172,6 +202,7 @@ export default function DanceGame() {
     setToolOpen(false)
     try {
       exportMoves()
+      logEvent('moves.export')
     } catch {
       showToast('No moves to export')
     }
@@ -182,6 +213,7 @@ export default function DanceGame() {
     try {
       const result = await importMovesFromFile()
       if (!result) return
+      logEvent('moves.import', { imported: result.imported, skipped: result.skipped, moves: movesById() })
       await refreshAfterPoseChange()
       showToast(result.imported > 0 ? `Imported ${result.imported} move${result.imported > 1 ? 's' : ''}${result.skipped > 0 ? ` (${result.skipped} already existed)` : ''}` : 'All moves already exist')
     } catch (e) {
@@ -194,6 +226,7 @@ export default function DanceGame() {
     const state = workspaceRef.current?.serializeWorkspace()
     if (!state) return
     exportProgram(state)
+    logEvent('program.export', programEvent(program))
   }
 
   const handleImportProgram = async () => {
@@ -213,6 +246,7 @@ export default function DanceGame() {
 
   const loadProgram = async (data: ProgramImportData) => {
     const remapped = finalizeProgramImport(data)
+    logEvent('program.import', { added_moves: data.missing.map((m) => m.name) })
     await refreshAfterPoseChange()
     workspaceRef.current?.loadWorkspace(remapped)
     showToast('Program loaded')
@@ -243,7 +277,13 @@ export default function DanceGame() {
     <div className="dance">
       <header className="top">
         <h1>Make CORAL dance!</h1>
-        <CornerMenu onHelp={() => setHelp(true)} menuPath={null} />
+        <CornerMenu
+          onHelp={() => {
+            logEvent('game.help')
+            setHelp(true)
+          }}
+          menuPath={null}
+        />
       </header>
 
       <main className="dance-main">
@@ -302,6 +342,8 @@ export default function DanceGame() {
       {studio && <PoseStudio editing={studio.editing} onClose={closeStudio} />}
       {pendingImport && <MissingMovesDialog data={pendingImport} onConfirm={confirmProgramImport} onCancel={() => setPendingImport(null)} />}
       {toast && <div className="dance-toast">{toast}</div>}
+      <StudyBadge />
+      {study.kind === 'off' && !study.declined && <SessionStart />}
     </div>
   )
 }
