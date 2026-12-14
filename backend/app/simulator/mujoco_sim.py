@@ -385,9 +385,6 @@ class AiNexSimulator:
         now, on a scratch copy (the live sim is untouched): the Pose Designer's
         ghost of a proposed pose.
         """
-        n = len(self._render_geom_ids)
-        buf = np.empty(n * 7 + 3, dtype=np.float32)
-        quat = np.empty(4, dtype=np.float64)
         with self._lock:
             if preview is None:
                 # Refresh forward kinematics so geom_xpos/geom_xmat reflect the
@@ -402,12 +399,32 @@ class AiNexSimulator:
                 for name, rad in preview.items():
                     data.qpos[self.model.jnt_qposadr[self._joint_ids[name]]] = rad
             mujoco.mj_forward(self.model, data)
-            for row, gid in enumerate(self._render_geom_ids):
-                o = row * 7
-                buf[o:o + 3] = data.geom_xpos[gid]
-                mujoco.mju_mat2Quat(quat, data.geom_xmat[gid])
-                buf[o + 3:o + 7] = quat
-            buf[n * 7:n * 7 + 3] = data.subtree_com[0]
+            return self._pack_geom_poses(data)
+
+    def get_standing_geom_poses(self, joints: dict[str, float]) -> bytes:
+        """get_geom_poses' layout for the robot in its stand keyframe (where it
+        starts, upright) with `joints` (radians) set: the same place whatever
+        the live robot is doing. Scratch state; the live sim is untouched."""
+        key_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_KEY, "stand")
+        with self._lock:
+            data = self._preview_data
+            mujoco.mj_resetDataKeyframe(self.model, data, key_id)
+            for name, rad in joints.items():
+                data.qpos[self.model.jnt_qposadr[self._joint_ids[name]]] = rad
+            mujoco.mj_forward(self.model, data)
+            return self._pack_geom_poses(data)
+
+    def _pack_geom_poses(self, data: mujoco.MjData) -> bytes:
+        """[x, y, z, qw, qx, qy, qz] per render geom, then the centre of mass (float32). Caller holds the lock."""
+        n = len(self._render_geom_ids)
+        buf = np.empty(n * 7 + 3, dtype=np.float32)
+        quat = np.empty(4, dtype=np.float64)
+        for row, gid in enumerate(self._render_geom_ids):
+            o = row * 7
+            buf[o:o + 3] = data.geom_xpos[gid]
+            mujoco.mju_mat2Quat(quat, data.geom_xmat[gid])
+            buf[o + 3:o + 7] = quat
+        buf[n * 7:n * 7 + 3] = data.subtree_com[0]
         return buf.tobytes()
 
     def start_viewer(

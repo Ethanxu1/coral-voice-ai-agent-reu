@@ -15,6 +15,7 @@ import asyncio
 import json
 import re
 from dataclasses import dataclass
+from functools import cache
 from typing import Literal
 
 from langfuse.openai import openai
@@ -23,6 +24,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.config import LLM_MODEL
 from app.llm.prompts import load_prompt
+from app.robot.hardware_angle_utils import hardware_units_to_rad
 from app.robot.robot_params import JOINT_SAFE_RANGES
 from app.robot.servo_config import STAND_PULSE, TICKS_PER_RAD
 
@@ -82,19 +84,33 @@ def control_degrees(pulses: dict[str, int]) -> dict[str, float]:
     }
 
 
+# Where the sim's joints stop (ainex.xml <default> joint range, every joint):
+# its motors go no further whatever they're told. Some arm safe ranges reach
+# past it, and a proposal out there showed a ghost the robot could never reach.
+SIM_JOINT_LIMIT_RAD = 2.09
+
+
+@cache
+def joint_range(joint: str) -> tuple[int, int]:
+    """The pulses a joint can really reach: its safe range, cut to where the sim's joint stops."""
+    lo, hi = JOINT_SAFE_RANGES[joint]
+    reachable = [p for p in range(lo, hi + 1) if abs(hardware_units_to_rad(p, joint)) <= SIM_JOINT_LIMIT_RAD]
+    return min(reachable), max(reachable)
+
+
 def control_range(name: str) -> tuple[int, int]:
-    """The degrees from the standing rest a control can reach (the joint's safe range)."""
+    """The degrees from the standing rest a control can reach (see joint_range)."""
     c = CONTROLS[name]
-    ends = [c.sign * (p - STAND_PULSE[c.joint]) / PULSES_PER_DEG for p in JOINT_SAFE_RANGES[c.joint]]
+    ends = [c.sign * (p - STAND_PULSE[c.joint]) / PULSES_PER_DEG for p in joint_range(c.joint)]
     return round(min(ends)), round(max(ends))
 
 
 def apply_changes(pulses: dict[str, int], changes: dict[str, float]) -> dict[str, int]:
-    """`pulses` with each control moved by its change in degrees, kept in the joint's safe range."""
+    """`pulses` with each control moved by its change in degrees, kept in the joint's reachable range."""
     out = dict(pulses)
     for name, degrees in changes.items():
         c = CONTROLS[name]
-        lo, hi = JOINT_SAFE_RANGES[c.joint]
+        lo, hi = joint_range(c.joint)
         start = pulses.get(c.joint, STAND_PULSE[c.joint])
         out[c.joint] = max(lo, min(hi, round(start + c.sign * degrees * PULSES_PER_DEG)))
     return out
@@ -102,7 +118,7 @@ def apply_changes(pulses: dict[str, int], changes: dict[str, float]) -> dict[str
 
 def reachable_changes(pulses: dict[str, int], changes: dict[str, float]) -> dict[str, float]:
     """The part of `changes` the arms can really make from `pulses` (each joint
-    stops at the end of its safe range); controls that can't move are left out."""
+    stops at the end of its reachable range); controls that can't move are left out."""
     before, after = control_degrees(pulses), control_degrees(apply_changes(pulses, changes))
     return {name: after[name] - before[name] for name in changes if after[name] != before[name]}
 

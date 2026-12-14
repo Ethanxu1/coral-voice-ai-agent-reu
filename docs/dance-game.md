@@ -16,11 +16,12 @@ The screen has the same look as Rock Paper Scissors Play (sand room, Fredoka typ
 
 | Area | Contents |
 |---|---|
-| Left card | A [Blockly](https://developers.google.com/blockly) workspace. A shelf down its left side holds one **repeat** block, an **＋ Add move** button, and one move block per pose the child has made (there are no preset moves). The **when ▶ Dance! is pressed** start block is already placed and can't be deleted. |
+| Left card | A [Blockly](https://developers.google.com/blockly) workspace. A shelf down its left side holds one **repeat** block, an **＋ New move** button, and one move block per pose the child has made (there are no preset moves). The **when ▶ Dance! is pressed** start block is already placed at the top-left and stays there: the workspace scrolls up and down only (sideways only while a block sticks out past the right edge). |
+| Under it: My moves | One card per move (stick figure, name, **✏️** change, **🗑️** delete with a "Delete it? Yes / No" on the card) and a **＋ New move** card. Hovering a stick figure shows CORAL in that pose. |
 | Right | CORAL's speech bubble, the simulator robot, and the big **Dance!** / **Stop** button |
 | Corner | The grown-up menu shared with RPS (connection, How to play, hold-to-exit) |
 
-**＋ Add move** opens the [Pose Designer](pose-designer.md); once the child saves a pose there, it returns to the Dance Game with the new move on the shelf. With no moves yet, the shelf says "No moves yet!" and CORAL's bubble says to press Add move.
+**＋ New move** and **✏️** open the [Pose Studio](pose-designer.md) as a panel over the game (the program stays as it was); after saving, the shelf, the cards and any placed blocks show the new or changed move. Deleting a move also removes its blocks from the program (the stack closes up). With no moves yet, the shelf says "No moves yet!" and CORAL's bubble says to press New move. Import/export of moves and programs is in the code card's ☰ menu.
 
 Students drag blocks off the shelf and snap them under the start block; a repeat block is C-shaped and takes blocks inside it, including other repeat blocks. Each move block has a speed dropdown (🐢 slow / 🚶 normal / 🐇 fast); each repeat block has an editable count (1-20). Only blocks connected under the start block play: Blockly greys out loose ones. Dragging a block back to the shelf (or onto the trash can) deletes it.
 
@@ -52,7 +53,9 @@ Blockly owns dragging, snapping, nesting, deleting and the shelf. This file defi
 - `dance_start`: the hat block (navy). Only its stack plays.
 - `dance_repeat`: `repeat [n] times` with a statement input `DO` (teal).
 - `dance_custom`: a move, `<stick figure> [pose ▾] [speed ▾]` (coral). The shelf holds one per saved pose, preset to that pose.
-- The shelf's `＋ Add move` button (`ADD_MOVE_CALLBACK`) calls `DanceWorkspace`'s `onAddMove`; the page navigates to `/pose-designer` with `state.from = '/dance-game'`, and the designer returns there after saving.
+- The shelf's `＋ New move` button (`ADD_MOVE_CALLBACK`) calls `DanceWorkspace`'s `onAddMove`; the page opens `PoseStudio`. After any change to the moves the page calls `DanceWorkspace.refreshMoves()`: new shelf, blocks of deleted moves disposed (healing the stack), and the workspace re-serialized so blocks re-read their icon and name.
+- `VerticalMetricsManager` (`DanceWorkspace.tsx`) limits the scroll area to start at the workspace origin and be no wider than the view unless blocks stick out; half a view of room below the last block. Scrollbars are inset 14 px from the card's edges (a `ScrollbarPair` re-made with a margin) and each is hidden unless there's somewhere to scroll that way (`side-scroll` / `up-down-scroll` classes).
+- Dragging a block lifts just that block; the blocks below close the gap. Shift+drag takes the block and everything below it. The start block always takes the whole program. (`dance/dragging.ts`, applied to each block between drags.)
 
 `danceTheme()` builds a Blockly theme from `src/theme/palette.css`: Blockly needs real colour values, not `var()`, so it reads the `--pal-*` custom properties at runtime with `getComputedStyle`. Renderer is `zelos` (Scratch-like rounded blocks).
 
@@ -112,7 +115,7 @@ Open <http://localhost:5173> and click **Dance Game**. Simulation mode is enough
 
 | I want to... | Edit |
 |---|---|
-| Add a move | Press **＋ Add move** and make it in the Pose Designer (there are no preset moves since 2026-11-12) |
+| Add a move | Press **＋ New move** and make it in the Pose Studio (there are no preset moves since 2026-11-12) |
 | Change how fast slow/normal/fast are | `SPEED_MS` in `dance/poses.ts` |
 | Change block colours | The `--pal-*` values in `src/theme/palette.css`, or which ones `danceTheme()` in `dance/blocks.ts` uses |
 | Change the max repeat count | `MAX_REPEAT` in `dance/blocks.ts` |

@@ -54,11 +54,6 @@ export async function designTurn(
 }
 
 /** Whether the child said to keep the pose CORAL is following them into ("save this pose", "freeze!"). */
-export async function isSaveCommand(text: string): Promise<boolean> {
-  const data = await postJSON<{ save: boolean }>(`${SERVER_BASE}/pose-design/save-command`, { text }, 'save command')
-  return data.save
-}
-
 /** Where every robot link would be with these joints set: RobotViewer's `ghost`. */
 export async function previewPose(pulses: Record<string, number>): Promise<Float32Array> {
   const data = await postJSON<{ poses: number[] }>(`${SERVER_BASE}/pose-design/preview`, { pulses }, 'pose preview')

@@ -9,6 +9,8 @@ export const SERVER_BASE = env.VITE_SERVER_BASE ?? 'http://localhost:8000'
 export const ACTION_WS = env.VITE_ACTION_WS ?? 'ws://localhost:8000/ws'
 /** Binary geom-pose stream that drives the in-browser MuJoCo viewer. */
 export const SIM_WS = env.VITE_SIM_WS ?? 'ws://localhost:8000/ws/sim'
+/** Live transcription of a mic stream (Pose Studio's "hey CORAL"). */
+export const LISTEN_WS = env.VITE_LISTEN_WS ?? 'ws://localhost:8000/ws/listen'
 
 /** Vision server (:8001): camera stream, pose landmarks, retargeting. */
 export const VISION_BASE = env.VITE_VISION_BASE ?? 'http://localhost:8001'

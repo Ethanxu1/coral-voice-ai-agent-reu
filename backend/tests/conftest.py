@@ -25,3 +25,12 @@ def pytest_collection_modifyitems(config, items):
         skip = pytest.mark.skip(reason="Postgres not reachable; run `docker compose up -d db`")
         for item in db_items:
             item.add_marker(skip)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_study_uploads(monkeypatch):
+    """.env may point CORAL_STUDY_UPLOAD_URL at the real study portal: tests
+    that end a session must never upload there."""
+    from app.services import study_upload
+
+    monkeypatch.setattr(study_upload, "STUDY_UPLOAD_URL", "")

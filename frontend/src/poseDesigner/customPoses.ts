@@ -1,4 +1,4 @@
-// Poses a child made in the Pose Designer. Kept in this browser's localStorage
+// Poses a child made in the Pose Studio (Dance Game). Kept in this browser's localStorage
 // (no accounts or server storage yet), so they survive a refresh and show up
 // as moves in the Dance Game.
 
@@ -45,6 +45,17 @@ export function saveCustomPose(name: string, pulses: Record<string, number>): Cu
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify([...loadCustomPoses(), pose]))
   return pose
+}
+
+/** Change a pose's name and pulses, keeping its id (so dance blocks using it play the new version). Returns false if it's gone. */
+export function updateCustomPose(id: string, name: string, pulses: Record<string, number>): boolean {
+  const poses = loadCustomPoses()
+  const pose = poses.find((p) => p.id === id)
+  if (!pose) return false
+  pose.name = name.trim().slice(0, MAX_NAME_LENGTH)
+  pose.pulses = pulses
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(poses))
+  return true
 }
 
 /** Delete a pose by id. Returns true if it existed. */

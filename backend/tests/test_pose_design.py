@@ -51,9 +51,30 @@ def test_each_control_moves_the_arm_the_way_it_says(name):
 
 
 def test_changes_stay_inside_the_joint_safe_range():
-    pulses = apply_changes(ARM_STAND, {"right_elbow_bend": 90, "left_arm_forward": 180})
+    pulses = apply_changes(ARM_STAND, {"right_elbow_bend": 90})
     assert pulses["r_el_yaw"] == 850  # damaged servo: never past its stand
-    assert pulses["l_sho_pitch"] == 150
+
+
+@pytest.mark.parametrize("name", list(CONTROLS))
+def test_a_change_never_goes_past_where_the_sims_joint_stops(name):
+    """The ghost draws a proposal's angles directly, but the sim's motors stop
+    at each joint's mechanical range (ainex.xml). "Lift your arms higher" on
+    arms near the stop used to show a ghost the robot could never reach, so
+    saying yes left it where it was (2026-12-08)."""
+    model = CollisionChecker().model
+    joint = CONTROLS[name].joint
+    lo, hi = model.jnt_range[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, joint)]
+    for degrees in (-180, 180):
+        rad = hardware_units_to_rad(apply_changes(ARM_STAND, {name: degrees})[joint], joint)
+        assert lo - 1e-6 <= rad <= hi + 1e-6
+
+
+def test_raising_arms_already_near_the_stop_proposes_only_what_is_left():
+    """Arms raised to within a degree of the sim's stop (2.09 rad ~ pulse 232 /
+    768): "a bit higher" (+10 deg) can only be the degree that's left."""
+    high = {**ARM_STAND, "l_sho_pitch": 235, "r_sho_pitch": 765}
+    left = pose_design.reachable_changes(high, {"left_arm_forward": 10, "right_arm_forward": 10})
+    assert all(abs(d) <= 1 for d in left.values()), left
 
 
 def test_merge_sums_a_control_named_twice_and_drops_no_ops():

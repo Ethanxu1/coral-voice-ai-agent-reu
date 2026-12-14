@@ -28,12 +28,53 @@
 /* ── Blocks (left) and CORAL's stage (right) ───────────────────────────── */
 .dance .dance-main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; padding: 10px 32px 28px; min-height: 0; }
 
+.dance .dance-left { min-height: 0; display: flex; flex-direction: column; gap: 16px; }
 .dance .code-card {
-  position: relative; min-height: 0; border-radius: 28px; overflow: hidden;
+  flex: 1 1 0; position: relative; min-height: 0; border-radius: 28px; overflow: hidden;
   background: var(--pal-white);
   box-shadow: 0 8px 0 color-mix(in srgb, var(--pal-navy) 8%, transparent), 0 18px 40px color-mix(in srgb, var(--pal-navy) 10%, transparent);
 }
 .dance .dance-workspace { position: absolute; inset: 0; }
+/* Scrollbars only when there's somewhere to scroll (DanceWorkspace showNeededScrollbars):
+   sideways only while blocks stick out past the right edge. */
+.dance .dance-workspace:not(.side-scroll) .blocklyScrollbarHorizontal,
+.dance .dance-workspace:not(.up-down-scroll) .blocklyScrollbarVertical { display: none; }
+
+/* ── My moves: every move the child made, with change (✏️) and delete (🗑️) ── */
+.dance .my-moves {
+  flex: none; border-radius: 28px; padding: 10px 16px 14px; background: var(--pal-white);
+  box-shadow: 0 8px 0 color-mix(in srgb, var(--pal-navy) 8%, transparent), 0 18px 40px color-mix(in srgb, var(--pal-navy) 10%, transparent);
+}
+.dance .my-moves h2 { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 22px; color: var(--pal-navy-soft); margin: 0 0 8px 4px; }
+.dance .my-moves-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.dance .my-moves.locked .my-moves-row { opacity: .45; transition: opacity .2s; }
+.dance .move-card {
+  position: relative; flex: none; width: 118px; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 6px; border-radius: 20px; background: var(--game-bg-light);
+}
+.dance .move-card b { max-width: 100%; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 17px; color: var(--pal-navy); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dance .move-icon { width: 64px; height: 64px; border-radius: 16px; background: var(--pal-coral); padding: 4px; box-shadow: 0 4px 0 var(--pal-coral-deep); }
+.dance .move-card.add { justify-content: center; background: none; border: 3px dashed var(--pal-coral); color: var(--pal-coral-deep); }
+.dance .move-card.add:hover:not(:disabled) { background: color-mix(in srgb, var(--pal-coral) 10%, transparent); }
+.dance .move-card.add b { color: var(--pal-coral-deep); }
+.dance .move-plus { font-size: 44px; font-weight: 800; line-height: 1; }
+.dance .move-btns { display: flex; gap: 8px; }
+.dance .move-btns button {
+  width: 42px; height: 38px; border-radius: 12px; font-size: 20px; background: var(--pal-white);
+  box-shadow: 0 3px 0 var(--pal-navy-pale);
+}
+.dance .move-btns button:hover:not(:disabled) { background: var(--pal-teal-pale); }
+.dance .move-btns button.del:hover:not(:disabled) { background: color-mix(in srgb, var(--pal-coral) 20%, transparent); }
+.dance .move-btns button:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.dance .my-moves button:disabled { cursor: default; }
+.dance .move-confirm {
+  position: absolute; inset: 0; z-index: 2; border-radius: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  background: var(--pal-white); border: 3px solid var(--pal-coral); animation: dance-pop .25s cubic-bezier(.3,1.6,.6,1);
+}
+.dance .move-confirm p { margin: 0; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 18px; color: var(--pal-coral-deep); }
+.dance .move-confirm div { display: flex; gap: 6px; }
+.dance .move-confirm button { font-weight: 800; font-size: 16px; padding: 6px 12px; border-radius: 12px; background: var(--pal-navy-pale); color: var(--pal-navy-deep); }
+.dance .move-confirm button.yes { background: var(--pal-coral); color: #fff; }
 
 /* Blockly: the shelf's section labels, the playing block, and the locked shelf. */
 .dance .blocklyFlyoutLabelText { fill: var(--pal-navy-soft); font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 18px; }
@@ -97,7 +138,8 @@
 .dance .pose-preview p { margin: 0; font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 22px; color: var(--game-text); }
 
 /* ── Tool menu (top-right of the code card) ──────────────────────────── */
-.dance .tool-menu { position: absolute; top: 8px; right: 8px; z-index: 20; }
+/* Left of the vertical scrollbar (its margin + width). */
+.dance .tool-menu { position: absolute; top: 12px; right: 40px; z-index: 20; }
 .dance .tool-toggle {
   width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center;
   background: var(--pal-navy); color: var(--pal-white); box-shadow: 0 4px 0 var(--pal-navy-deep);
@@ -116,7 +158,7 @@
 .dance .tool-item:hover { background: var(--pal-sand-light); }
 .dance .tool-sep { border: none; border-top: 1px solid var(--pal-navy-pale); margin: 4px 12px; }
 
-/* ── Manage Moves dialog ─────────────────────────────────────────────── */
+/* ── Dialog list (missing moves on program import) ───────────────────── */
 .dance .manage-card { max-width: 500px; width: 90vw; }
 .dance .manage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; width: 100%; max-height: 50vh; overflow-y: auto; }
 .dance .manage-list li {
@@ -124,11 +166,6 @@
   background: var(--game-bg-light); border-radius: 14px; padding: 10px 16px;
 }
 .dance .manage-name { font-weight: 800; font-size: 18px; color: var(--pal-navy); }
-.dance .manage-del {
-  flex: none; font-weight: 800; font-size: 14px; padding: 6px 14px; border-radius: 10px;
-  background: color-mix(in srgb, var(--pal-coral) 15%, transparent); color: var(--pal-coral-deep);
-}
-.dance .manage-del:hover { background: var(--pal-coral); color: #fff; }
 
 /* ── Missing moves / program import dialog ───────────────────────────── */
 .dance .dialog-btns { display: flex; gap: 12px; justify-content: center; }
