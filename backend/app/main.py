@@ -16,6 +16,7 @@ from langfuse import Langfuse
 from loguru import logger
 
 from app.api.router import router as api_router
+from app.api.routes import study as study_routes
 from app.collision.collision_checker import CollisionChecker
 from app.collision.stability_checker import StabilityChecker
 from app.config import (
@@ -35,6 +36,7 @@ from app.config import (
 from app.data.pose_db import clear_all_poses, init_db
 from app.robot.hardware_controller import AiNexHardwareController
 from app.robot.sim_controller import SimController
+from app.services import study_upload
 from app.services.follow import FollowController
 from app.services.motion import _sync_sim_to_hardware, dispatch_servo_commands
 from app.services.transcription import _get_whisper_model
@@ -99,6 +101,9 @@ async def lifespan(app: FastAPI):
 
     # Startup sanity checks — log clearly so deployment issues are obvious.
     _run_startup_validation()
+
+    # Study sessions that ended while the study portal was unreachable.
+    study_upload.upload_pending_in_background(study_routes.store)
 
 
     # Always start the MuJoCo simulator — in robot mode it provides a visualization

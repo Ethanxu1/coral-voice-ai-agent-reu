@@ -166,6 +166,20 @@ class StudyLog:
         with self._lock:
             self._write_json(self._dir(session_id) / ANNOTATIONS_FILE, annotations)
 
+    # ── Uploading to the study portal (services/study_upload.py) ────────────
+
+    def pending_uploads(self) -> list[str]:
+        """Ended sessions recorded here that the portal doesn't have yet, oldest first."""
+        return [
+            s["id"] for s in reversed(self.sessions())
+            if s.get("ended_at") and not s.get("uploaded_at") and not s.get("imported_from")
+        ]
+
+    def mark_uploaded(self, session_id: str) -> None:
+        with self._lock:
+            path = self._dir(session_id)
+            self._write_json(path / META_FILE, {**self._meta(path), "uploaded_at": _now()})
+
     # ── Export / import ──────────────────────────────────────────────────────
 
     def export_zip(self, session_id: str) -> bytes:

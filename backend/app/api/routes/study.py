@@ -11,6 +11,7 @@ from typing import Any
 
 from app.config import STUDY_END_PASSWORD, STUDY_LOGS_DIR
 from app.schemas.study import Annotations, EndSessionRequest, RecordEventsRequest, StartSessionRequest
+from app.services import study_upload
 from app.services.study_log import JPEG_MAGIC, MAX_IMAGE_BYTES, StudyLog
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -71,6 +72,7 @@ def end_session(session_id: str, req: EndSessionRequest) -> dict[str, Any]:
     except LookupError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     logger.info(f"study log: session {session_id} ended")
+    study_upload.upload_pending_in_background(store)
     return meta
 
 

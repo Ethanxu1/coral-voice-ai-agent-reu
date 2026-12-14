@@ -118,6 +118,13 @@ ENABLE_LEG_TRACKING = os.getenv("CORAL_ENABLE_LEG_TRACKING", "false").lower() in
 # Dance Game). Children can't end a recording without it.
 STUDY_END_PASSWORD = os.getenv("CORAL_STUDY_PASSWORD", "8888")
 
+# Where ended sessions are uploaded: the study portal's upload endpoint
+# (coral-study-portal, e.g. https://portal.example.org/api/sessions). Empty:
+# sessions stay on this laptop only. The token is the portal's
+# PORTAL_UPLOAD_TOKEN. See services/study_upload.py.
+STUDY_UPLOAD_URL = os.getenv("CORAL_STUDY_UPLOAD_URL", "").strip()
+STUDY_UPLOAD_TOKEN = os.getenv("CORAL_STUDY_UPLOAD_TOKEN", "").strip()
+
 # ---------------------------------------------------------------------------
 # Server binding
 # ---------------------------------------------------------------------------

@@ -34,6 +34,20 @@ Each event has a time and what happened:
 Files: `logs/study/<session id>/` — `events.jsonl`, `images/*.jpg`,
 `meta.json`, `annotations.json`. `logs/` is not committed to git.
 
+## Uploading to the study portal
+
+To have the teacher label photos with student IDs (and then erase the photos),
+run the study portal (`../coral-study-portal`, see its README) and set in `.env`:
+
+```sh
+CORAL_STUDY_UPLOAD_URL=https://<portal host>/api/sessions
+CORAL_STUDY_UPLOAD_TOKEN=<the portal's PORTAL_UPLOAD_TOKEN>
+```
+
+Each session uploads when it ends. If the portal can't be reached it tries
+again when the next session ends and when the backend restarts (watch
+`logs/stack.log` for `study upload:`). The local copy stays on the laptop.
+
 ## Viewing and coding sessions
 
 Home → Developer tools → **Study logs** (`/study-logs`; blocked while a session
