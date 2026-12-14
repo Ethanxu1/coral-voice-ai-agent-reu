@@ -24,6 +24,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.services import study_figures
+
 SESSION_ID_RE = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
 IMAGE_NAME_RE = re.compile(r"^\d{1,7}\.jpg$")
 JPEG_MAGIC = b"\xff\xd8\xff"
@@ -182,13 +184,18 @@ class StudyLog:
 
     # ── Export / import ──────────────────────────────────────────────────────
 
-    def export_zip(self, session_id: str) -> bytes:
+    def export_zip(self, session_id: str, drawer: study_figures.Drawer | None = None) -> bytes:
+        """The session as a zip. With ``drawer`` (the simulator; see study_figures),
+        also drawings of every pose for the study portal (figures.json, robot3d.json)."""
         path = self._dir(session_id)
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
             for name in (META_FILE, EVENTS_FILE, ANNOTATIONS_FILE):
                 if (path / name).is_file():
                     z.write(path / name, name)
+            if drawer is not None:
+                for name, text in study_figures.drawing_files(self._read_events(path), drawer).items():
+                    z.writestr(name, text)
             for image in sorted((path / IMAGES_DIR).glob("*.jpg")):
                 z.write(image, f"{IMAGES_DIR}/{image.name}")
         return buf.getvalue()

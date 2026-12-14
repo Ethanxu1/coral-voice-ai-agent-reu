@@ -11,7 +11,7 @@ from typing import Any
 
 from app.config import STUDY_END_PASSWORD, STUDY_LOGS_DIR
 from app.schemas.study import Annotations, EndSessionRequest, RecordEventsRequest, StartSessionRequest
-from app.services import study_upload
+from app.services import study_figures, study_upload
 from app.services.study_log import JPEG_MAGIC, MAX_IMAGE_BYTES, StudyLog
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
@@ -109,7 +109,7 @@ def put_annotations(session_id: str, req: Annotations) -> dict[str, bool]:
 @router.get("/sessions/{session_id}/export")
 def export_session(session_id: str) -> Response:
     try:
-        data = store.export_zip(session_id)
+        data = store.export_zip(session_id, study_figures.sim_drawer())
     except LookupError as e:
         raise _not_found(e) from e
     return Response(

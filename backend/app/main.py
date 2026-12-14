@@ -102,10 +102,6 @@ async def lifespan(app: FastAPI):
     # Startup sanity checks — log clearly so deployment issues are obvious.
     _run_startup_validation()
 
-    # Study sessions that ended while the study portal was unreachable.
-    study_upload.upload_pending_in_background(study_routes.store)
-
-
     # Always start the MuJoCo simulator — in robot mode it provides a visualization
     # of what the code wants the robot to do, so we can compare to the physical motion.
     logger.info("Starting AiNex MuJoCo simulator...")
@@ -113,6 +109,10 @@ async def lifespan(app: FastAPI):
     # Physics always runs; the native window is opt-in via CORAL_MUJOCO_WINDOW.
     state.simulator.start_viewer(open_window=_viewer_opens_on_launch())
     state.sim_dispatcher = SimController(state.simulator)
+
+    # Study sessions that ended while the study portal was unreachable (after
+    # the simulator starts: it draws the stick figures sent with them).
+    study_upload.upload_pending_in_background(study_routes.store)
 
     if state.robot_mode in ("robot", "hardware"):
         logger.info(f"ROBOT MODE — targeting physical robot at {ROBOT_IP}")

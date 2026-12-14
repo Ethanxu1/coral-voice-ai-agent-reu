@@ -115,3 +115,9 @@ def test_ending_a_session_starts_an_upload(store, monkeypatch):
         session_id = client.post("/study/sessions", json={"group": "G"}).json()["id"]
         assert client.post(f"/study/sessions/{session_id}/end", json={"password": "8888"}).status_code == 200
     assert started == [store]
+
+
+def test_the_test_suite_never_uploads_to_a_real_portal():
+    # .env may point at the real portal; ending a session in a test must not
+    # send it there (it once did: test sessions appeared on the portal).
+    assert study_upload.STUDY_UPLOAD_URL == ""

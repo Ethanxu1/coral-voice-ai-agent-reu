@@ -48,6 +48,15 @@ Each session uploads when it ends. If the portal can't be reached it tries
 again when the next session ends and when the backend restarts (watch
 `logs/stack.log` for `study upload:`). The local copy stays on the laptop.
 
+The upload (and **⬇ Export**) also carries `figures.json` (a stick figure of
+every pose in the session) and `robot3d.json` (where each robot part is in
+each pose, standing at the stand keyframe: the portal's click-to-3D view),
+drawn by the simulator (`backend/app/services/study_figures.py`,
+`AiNexSimulator.get_standing_geom_poses`), because the portal has no
+simulator of its own. The portal keeps its own copy of the robot meshes. Researchers then see the whole timeline on the portal, as here,
+with their notes shared there. Tests never upload: `tests/conftest.py` blanks
+the upload URL even when `.env` sets it.
+
 ## Viewing and coding sessions
 
 Home → Developer tools → **Study logs** (`/study-logs`; blocked while a session
