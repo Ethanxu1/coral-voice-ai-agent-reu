@@ -119,6 +119,41 @@ def export_session(session_id: str) -> Response:
     )
 
 
+@router.get("/sessions/{session_id}/portal")
+def portal_status(session_id: str) -> dict[str, Any]:
+    """Whether the study portal has this session, for the log viewer's upload
+    button. ``uploaded`` is null when the portal can't say (``error`` says why);
+    ``configured`` is false when no portal is set up (CORAL_STUDY_UPLOAD_URL)."""
+    if not study_upload.STUDY_UPLOAD_URL:
+        return {"configured": False, "uploaded": None, "error": None}
+    try:
+        uploaded = study_upload.on_portal(store, session_id, study_upload.STUDY_UPLOAD_URL, study_upload.STUDY_UPLOAD_TOKEN)
+    except LookupError as e:
+        raise _not_found(e) from e
+    except study_upload.PortalError as e:
+        return {"configured": True, "uploaded": None, "error": str(e)}
+    return {"configured": True, "uploaded": uploaded, "error": None}
+
+
+@router.post("/sessions/{session_id}/portal")
+def upload_to_portal(session_id: str) -> dict[str, bool]:
+    """Upload this session to the study portal now (the log viewer's button)."""
+    if not study_upload.STUDY_UPLOAD_URL:
+        raise HTTPException(status_code=409, detail="no study portal is set up (CORAL_STUDY_UPLOAD_URL)")
+    try:
+        if not store.load(session_id)["meta"].get("ended_at"):
+            raise HTTPException(status_code=409, detail="this session is still recording")
+        study_upload.upload_one(
+            store, session_id, study_upload.STUDY_UPLOAD_URL, study_upload.STUDY_UPLOAD_TOKEN,
+            drawer=study_figures.sim_drawer(),
+        )
+    except LookupError as e:
+        raise _not_found(e) from e
+    except study_upload.PortalError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return {"uploaded": True}
+
+
 @router.post("/import")
 async def import_session(request: Request) -> dict[str, Any]:
     """A session exported from this or another laptop (the raw zip as the body)."""
