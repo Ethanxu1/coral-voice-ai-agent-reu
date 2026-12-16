@@ -48,6 +48,13 @@ Each session uploads when it ends. If the portal can't be reached it tries
 again when the next session ends and when the backend restarts (watch
 `logs/stack.log` for `study upload:`). The local copy stays on the laptop.
 
+A session's page in the log viewer asks the portal whether it has that
+session (the portal, not the laptop's own "uploaded" mark, so a portal that
+lost its data shows the truth). If it doesn't, an **⬆ Upload to portal**
+button sends it; sending one the portal already has is harmless. An imported
+session counts as there when its original is. Needs a portal new enough to
+answer `GET /api/uploads/<id>`.
+
 The upload (and **⬇ Export**) also carries `figures.json` (a stick figure of
 every pose in the session) and `robot3d.json` (where each robot part is in
 each pose, standing at the stand keyframe: the portal's click-to-3D view),
