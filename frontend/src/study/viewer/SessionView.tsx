@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getStudySession, saveAnnotations, studyExportUrl, type Annotations, type EventNote, type StudyEvent, type StudySession } from '../../api/study'
+import PortalUpload from './PortalUpload'
 import { CATEGORY_LABEL, EventDetail, categoryOf, isMinor, programChange, summary, type Category } from './events'
 import { Pose3D, Show3D } from './PoseFigure'
 
@@ -182,6 +183,7 @@ export default function SessionView({ id, onBack }: { id: string; onBack: () => 
         <div className="sl-bar">
           <button className="sl-back" onClick={onBack}>← All sessions</button>
           <span className={`sl-saved ${saved}`}>{saved === 'saving' ? 'Saving…' : saved === 'failed' ? 'Not saved: server unreachable' : 'Notes saved'}</span>
+          {session.meta.ended_at && <PortalUpload id={id} />}
           <a className="sl-btn" href={studyExportUrl(id)} download>⬇ Export session</a>
         </div>
 

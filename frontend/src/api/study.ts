@@ -118,3 +118,22 @@ export async function importStudySession(file: File): Promise<StudySessionMeta> 
   }
   return res.json()
 }
+
+/** Whether the study portal has this session. `uploaded` is null when the
+ *  portal can't say (`error` says why); `configured` false: no portal set up. */
+export interface PortalStatus {
+  configured: boolean
+  uploaded: boolean | null
+  error: string | null
+}
+
+export const getPortalStatus = (id: string) => getJSON<PortalStatus>(`${BASE}/sessions/${id}/portal`)
+
+/** Upload this session to the study portal now; throws with the reason if it didn't go. */
+export async function uploadToPortal(id: string): Promise<void> {
+  const res = await fetch(`${BASE}/sessions/${id}/portal`, { method: 'POST' })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.detail ?? `upload failed: ${res.status}`)
+  }
+}
